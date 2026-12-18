@@ -59,5 +59,18 @@ namespace QuietBlocks.Game
             held = false;
 #endif
         }
+
+        // Системная «Назад» на Android приходит в Unity как Escape
+        public static bool BackPressed()
+        {
+#if ENABLE_INPUT_SYSTEM
+            var keyboard = Keyboard.current;
+            return keyboard != null && keyboard.escapeKey.wasPressedThisFrame;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            return Input.GetKeyDown(KeyCode.Escape);
+#else
+            return false;
+#endif
+        }
     }
 }

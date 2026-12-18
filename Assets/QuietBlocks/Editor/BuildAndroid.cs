@@ -9,7 +9,8 @@ namespace QuietBlocks.EditorTools
     // Релизная сборка .aab из командной строки, пароли берутся только из окружения
     public static class BuildAndroid
     {
-        const string OutputDir = "Build/Android";
+        // Сборки — артефакт, они лежат вне репозитория: game-artifacts/QuietBlocks/builds
+        static string OutputDir => ArtifactPaths.Dir("builds");
 
         const string EnvKeystore = "QUIETBLOCKS_KEYSTORE";
         const string EnvKeystorePass = "QUIETBLOCKS_KEYSTORE_PASS";
@@ -30,7 +31,6 @@ namespace QuietBlocks.EditorTools
             }
 
             bool signed = ApplySigning();
-            Directory.CreateDirectory(OutputDir);
 
             string version = PlayerSettings.bundleVersion;
             int code = PlayerSettings.Android.bundleVersionCode;

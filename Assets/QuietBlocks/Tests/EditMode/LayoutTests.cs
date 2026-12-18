@@ -65,7 +65,7 @@ namespace QuietBlocks.Tests
             Assert.LessOrEqual(l.Tray.Y + l.Tray.H, l.ViewH + 0.5f, "лоток не помещается по высоте");
             Assert.LessOrEqual(lastSlot.X + lastSlot.W, l.Board.X + l.Board.W + 0.5f, "лоток шире поля");
 
-            foreach (var icon in new[] { l.Sound, l.Restart })
+            foreach (var icon in new[] { l.Sound, l.Restart, l.Exit })
             {
                 Assert.GreaterOrEqual(icon.X, 0f);
                 Assert.LessOrEqual(icon.X + icon.W, l.ViewW + 0.5f);
@@ -74,8 +74,10 @@ namespace QuietBlocks.Tests
 
             // Зазор между значками шире двух зон касания, иначе они перекрываются
             Assert.GreaterOrEqual(l.Sound.X - (l.Restart.X + l.Restart.W), Layout.IconPad * 2f);
+            Assert.GreaterOrEqual(l.Restart.X - (l.Exit.X + l.Exit.W), Layout.IconPad * 2f);
+            Assert.GreaterOrEqual(l.Exit.X, l.Hud.X, "значок выхода вылез левее поля");
 
-            foreach (var button in new[] { l.StartBtn, l.OverBtn, l.AskYes, l.AskNo })
+            foreach (var button in new[] { l.StartBtn, l.StartExitBtn, l.OverBtn, l.AskYes, l.AskNo })
             {
                 Assert.GreaterOrEqual(button.X, 0f);
                 Assert.LessOrEqual(button.X + button.W, l.ViewW + 0.5f);
@@ -88,6 +90,10 @@ namespace QuietBlocks.Tests
                 Assert.GreaterOrEqual(panel.Y, 0f);
                 Assert.LessOrEqual(panel.Y + panel.H, l.ViewH + 0.5f);
             }
+
+            // Кнопки заставки не налезают друг на друга
+            // Зона касания кнопки шире её на 18 с каждой стороны, зоны не должны пересекаться
+            Assert.GreaterOrEqual(l.StartExitBtn.Y - (l.StartBtn.Y + l.StartBtn.H), 36f, "«Выйти» налезает на «Играть»");
 
             // Кнопки экранов лежат внутри своих панелей
             Assert.GreaterOrEqual(l.OverBtn.Y, l.OverPanel.Y);

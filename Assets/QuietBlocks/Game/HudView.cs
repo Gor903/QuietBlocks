@@ -12,6 +12,8 @@ namespace QuietBlocks.Game
 
         readonly Image restartPlate;
         readonly Image restartArrow;
+        readonly Image exitPlate;
+        readonly Image exitIcon;
         readonly Image soundPlate;
         readonly Image soundBody;
         readonly Image soundWaves;
@@ -30,6 +32,10 @@ namespace QuietBlocks.Game
             restartPlate = UiFactory.NewRounded("RestartPlate", parent, Palette.IconPlate, 22f);
             restartArrow = UiFactory.NewImage("RestartArrow", parent, Palette.Text);
             Shapes.ApplyIcon(restartArrow, Shapes.RestartArrow);
+
+            exitPlate = UiFactory.NewRounded("ExitPlate", parent, Palette.IconPlate, 22f);
+            exitIcon = UiFactory.NewImage("ExitIcon", parent, Palette.Text);
+            Shapes.ApplyIcon(exitIcon, Shapes.Power);
 
             soundPlate = UiFactory.NewRounded("SoundPlate", parent, Palette.IconPlate, 22f);
             soundBody = UiFactory.NewImage("SoundBody", parent, Palette.Text);
@@ -53,14 +59,18 @@ namespace QuietBlocks.Game
             UiFactory.SetBox(restartPlate.rectTransform, l.Restart);
             UiFactory.SetBox(restartArrow.rectTransform, l.Restart);
 
+            UiFactory.SetBox(exitPlate.rectTransform, l.Exit);
+            UiFactory.SetBox(exitIcon.rectTransform, l.Exit);
+
             UiFactory.SetBox(soundPlate.rectTransform, l.Sound);
             UiFactory.SetBox(soundBody.rectTransform, l.Sound);
             UiFactory.SetBox(soundWaves.rectTransform, l.Sound);
             UiFactory.SetBox(soundMute.rectTransform, l.Sound);
         }
 
-        // Перезапуск нужен только в партии, на заставке и в конце игры он лишний
-        public void Render(int score, int combo, int best, bool soundOn, bool showRestart)
+        // Перезапуск и выход нужны только в партии: на заставке своя кнопка выхода,
+        // а в конце игры терять уже нечего
+        public void Render(int score, int combo, int best, bool soundOn, bool showRestart, bool showExit)
         {
             scoreValue.text = score.ToString();
 
@@ -71,6 +81,9 @@ namespace QuietBlocks.Game
 
             UiFactory.SetActive(restartPlate, showRestart);
             UiFactory.SetActive(restartArrow, showRestart);
+
+            UiFactory.SetActive(exitPlate, showExit);
+            UiFactory.SetActive(exitIcon, showExit);
 
             soundBody.color = soundOn ? Palette.Text : Palette.Muted;
             UiFactory.SetActive(soundWaves, soundOn);

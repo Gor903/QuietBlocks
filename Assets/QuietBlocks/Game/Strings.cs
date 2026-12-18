@@ -20,6 +20,7 @@ namespace QuietBlocks.Game
         public static string HintTop => ru ? "тащите фигуры на поле" : "drag pieces onto the board";
         public static string HintBottom => ru ? "и собирайте строки и столбцы" : "and clear rows and columns";
         public static string Play => ru ? "Играть" : "Play";
+        public static string Resume => ru ? "Продолжить" : "Continue";
 
         public static string GameOver => ru ? "Игра окончена" : "Game over";
         public static string ScoreLabel => ru ? "СЧЁТ" : "SCORE";
@@ -29,6 +30,10 @@ namespace QuietBlocks.Game
         public static string RestartTitle => ru ? "Начать заново?" : "Start over?";
         public static string RestartYes => ru ? "Начать заново" : "Start over";
         public static string RestartNo => ru ? "Продолжить" : "Continue";
+
+        public static string Exit => ru ? "Выйти" : "Exit";
+        public static string ExitTitle => ru ? "Выйти из игры?" : "Leave the game?";
+        public static string ExitSaved => ru ? "партия сохранится" : "your game will be saved";
 
         public static string PerfectClear => ru ? "ПОЛЕ ЧИСТО" : "BOARD CLEAR";
 

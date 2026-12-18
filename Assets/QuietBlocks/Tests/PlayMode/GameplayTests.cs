@@ -20,9 +20,12 @@ namespace QuietBlocks.Tests
         GameRoot game;
         Mouse mouse;
         Touchscreen touchscreen;
+        Keyboard keyboard;
+        int quits;
 
         string savedBest;
         string savedSound;
+        string savedGame;
         InputSettings.BackgroundBehavior savedBackground;
 #if UNITY_EDITOR
         InputSettings.EditorInputBehaviorInPlayMode savedEditorInput;
@@ -33,8 +36,14 @@ namespace QuietBlocks.Tests
         {
             savedBest = PlayerPrefs.GetString(SaveStore.KeyBest, "0");
             savedSound = PlayerPrefs.GetString(SaveStore.KeySound, "1");
+            savedGame = PlayerPrefs.GetString(SaveStore.KeyGame, "");
             PlayerPrefs.SetString(SaveStore.KeyBest, "0");
             PlayerPrefs.SetString(SaveStore.KeySound, "1");
+            PlayerPrefs.SetString(SaveStore.KeyGame, "");
+
+            // Выход не закрывает прогон, а только считается
+            quits = 0;
+            GameRoot.TestQuitHook = () => quits++;
 
             // Без фокуса окна редактор сбрасывает устройства каждый кадр,
             // и синтезированный указатель не доживает до Update
@@ -55,6 +64,8 @@ namespace QuietBlocks.Tests
             if (root != null) Object.Destroy(root);
             if (mouse != null && mouse.added) InputSystem.RemoveDevice(mouse);
             if (touchscreen != null && touchscreen.added) InputSystem.RemoveDevice(touchscreen);
+            if (keyboard != null && keyboard.added) InputSystem.RemoveDevice(keyboard);
+            GameRoot.TestQuitHook = null;
 
             InputSystem.settings.backgroundBehavior = savedBackground;
 #if UNITY_EDITOR
@@ -63,6 +74,7 @@ namespace QuietBlocks.Tests
 
             PlayerPrefs.SetString(SaveStore.KeyBest, savedBest);
             PlayerPrefs.SetString(SaveStore.KeySound, savedSound);
+            PlayerPrefs.SetString(SaveStore.KeyGame, savedGame);
             PlayerPrefs.Save();
         }
 
@@ -186,6 +198,106 @@ namespace QuietBlocks.Tests
             Assert.IsTrue(Layer("Overlay").Find("Over").gameObject.activeSelf, "экран конца игры не показан");
             Assert.AreEqual(124, game.TestBest, "рекорд не обновился");
             Assert.AreEqual(124, SaveStore.LoadBest(), "рекорд не сохранён");
+            Assert.AreEqual("", SaveStore.LoadGame(), "законченная партия осталась сохранённой");
+        }
+
+        // Android выгружает свёрнутую игру без предупреждения: партия должна пережить это
+        [UnityTest]
+        public IEnumerator PauseSavesGameAndNextLaunchResumesIt()
+        {
+            yield return StartGame();
+
+            var board = RowAlmostFull();
+            SetState(board, PieceSet.ById("single"), "h2", "v2", score: 42);
+            yield return null;
+
+            root.SendMessage("OnApplicationPause", true);
+            Assert.AreNotEqual("", SaveStore.LoadGame(), "партия не сохранилась при сворачивании");
+            Assert.AreEqual(42, SaveStore.LoadBest(), "рекорд не сохранился при сворачивании");
+
+            Object.Destroy(root);
+            yield return null;
+
+            root = new GameObject("QuietBlocks", typeof(GameRoot));
+            game = root.GetComponent<GameRoot>();
+            yield return null;
+
+            Assert.IsTrue(game.TestResumed, "сохранённая партия не подхватилась");
+            Assert.AreEqual(ScreenId.Start, game.TestScreen, "после запуска должна быть заставка");
+            Assert.AreEqual(42, game.TestState.Score, "счёт не восстановился");
+            CollectionAssert.AreEqual(board, game.TestState.Board, "поле не восстановилось");
+            Assert.AreEqual("h2", game.TestState.Tray[1].Id, "лоток не восстановился");
+            Assert.AreEqual(Strings.Resume, StartButtonCaption(), "на заставке не «Продолжить»");
+
+            yield return Tap(Center(game.TestLayout.StartBtn));
+            Assert.AreEqual(ScreenId.Play, game.TestScreen);
+            Assert.AreEqual(42, game.TestState.Score, "«Продолжить» начало новую партию");
+        }
+
+        [UnityTest]
+        public IEnumerator FreshStartScreenIsNotSavedAsAGame()
+        {
+            yield return StartGame(ScreenId.Start);
+
+            root.SendMessage("OnApplicationPause", true);
+            Assert.AreEqual("", SaveStore.LoadGame(), "нетронутый набор под заставкой записан как партия");
+            Assert.AreEqual(Strings.Play, StartButtonCaption());
+        }
+
+        [UnityTest]
+        public IEnumerator ExitIconAsksThenQuitsAndSaves()
+        {
+            yield return StartGame();
+
+            SetState(RowAlmostFull(), PieceSet.ById("single"), "h2", "v2", score: 7);
+            yield return null;
+
+            Assert.IsTrue(Layer("Hud").Find("ExitIcon").gameObject.activeSelf, "значка выхода нет в партии");
+
+            yield return Tap(Center(game.TestLayout.Exit));
+            Assert.AreEqual(ScreenId.Exit, game.TestScreen, "выход не спросил подтверждения");
+            Assert.IsTrue(Layer("Overlay").Find("Ask").gameObject.activeSelf, "диалог выхода не показан");
+
+            yield return Tap(Center(game.TestLayout.AskNo));
+            Assert.AreEqual(ScreenId.Play, game.TestScreen, "«Продолжить» не вернуло в партию");
+            Assert.AreEqual(0, quits);
+
+            yield return Tap(Center(game.TestLayout.Exit));
+            yield return Tap(Center(game.TestLayout.AskYes));
+            Assert.AreEqual(1, quits, "игра не закрылась");
+            Assert.AreNotEqual("", SaveStore.LoadGame(), "партия не сохранилась перед выходом");
+            Assert.AreEqual(7, SaveStore.LoadBest());
+        }
+
+        [UnityTest]
+        public IEnumerator StartScreenExitButtonQuits()
+        {
+            yield return StartGame(ScreenId.Start);
+
+            yield return Tap(Center(game.TestLayout.StartExitBtn));
+            Assert.AreEqual(1, quits, "кнопка «Выйти» на заставке не закрыла игру");
+            Assert.AreEqual(ScreenId.Start, game.TestScreen);
+        }
+
+        // Системная «Назад» на Android приходит как Escape
+        [UnityTest]
+        public IEnumerator BackKeyAsksToExitAndBackAgainCancels()
+        {
+            yield return StartGame();
+
+            keyboard = InputSystem.AddDevice<Keyboard>();
+            yield return null;
+
+            yield return PressBack();
+            Assert.AreEqual(ScreenId.Exit, game.TestScreen, "«Назад» в партии не спросил про выход");
+
+            yield return PressBack();
+            Assert.AreEqual(ScreenId.Play, game.TestScreen, "повторное «Назад» не отменило выход");
+            Assert.AreEqual(0, quits);
+
+            game.TestScreen = ScreenId.Over;
+            yield return PressBack();
+            Assert.AreEqual(1, quits, "«Назад» после конца игры не закрыл игру");
         }
 
         [UnityTest]
@@ -303,6 +415,23 @@ namespace QuietBlocks.Tests
         }
 
         // --- вспомогательное ---
+
+        string StartButtonCaption()
+        {
+            var start = Layer("Overlay").Find("Start");
+            return start.Find("ButtonLabel").GetComponent<UnityEngine.UI.Text>().text;
+        }
+
+        // Событие ставится в очередь без ручного InputSystem.Update: тогда нажатие
+        // разбирается в том же кадре, что и Update игры, и wasPressedThisFrame его видит
+        IEnumerator PressBack()
+        {
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+            yield return null;
+        }
 
         IEnumerator StartGame(ScreenId screen = ScreenId.Play)
         {

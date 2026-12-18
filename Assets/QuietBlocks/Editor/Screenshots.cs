@@ -10,9 +10,11 @@ namespace QuietBlocks.EditorTools
     // Кадры для витрины Play: позиция выставляется кодом, доигрывать руками не нужно
     public static class Screenshots
     {
-        const string OutDir = "Publishing/store-assets/screenshots";
+        // Снимки витрины — артефакт, они живут вне репозитория, в game-artifacts
+        static string OutDir => ArtifactPaths.Dir("screenshots");
         const string PrefRunning = "QuietBlocks.Shots.Running";
         const string PrefBest = "QuietBlocks.Shots.BestBackup";
+        const string PrefGame = "QuietBlocks.Shots.GameBackup";
 
         const int Width = 1080;
         const int Height = 1920;
@@ -173,6 +175,9 @@ namespace QuietBlocks.EditorTools
             // Рекорд игрока свой, на время съёмки подменяется и возвращается в конце
             EditorPrefs.SetString(PrefBest, PlayerPrefs.GetString(SaveStore.KeyBest, "0"));
             PlayerPrefs.SetString(SaveStore.KeyBest, ShownBest.ToString());
+            // Сохранённая партия сменила бы «Играть» на «Продолжить» на заставке
+            EditorPrefs.SetString(PrefGame, PlayerPrefs.GetString(SaveStore.KeyGame, ""));
+            PlayerPrefs.SetString(SaveStore.KeyGame, "");
             PlayerPrefs.Save();
 
             EditorPrefs.SetBool(PrefRunning, true);
@@ -211,6 +216,7 @@ namespace QuietBlocks.EditorTools
         static void RestoreBest()
         {
             PlayerPrefs.SetString(SaveStore.KeyBest, EditorPrefs.GetString(PrefBest, "0"));
+            PlayerPrefs.SetString(SaveStore.KeyGame, EditorPrefs.GetString(PrefGame, ""));
             PlayerPrefs.Save();
         }
 
@@ -322,6 +328,10 @@ namespace QuietBlocks.EditorTools
         {
             EditorApplication.update -= Tick;
             EditorPrefs.SetBool(PrefRunning, false);
+
+            // Иначе выход из Play Mode сохранит последний кадр поверх восстановленной партии игрока
+            var root = Object.FindAnyObjectByType<GameRoot>();
+            if (root != null) Object.DestroyImmediate(root.gameObject);
 
             RestoreBest();
             Strings.TestRussian = Application.systemLanguage == SystemLanguage.Russian;

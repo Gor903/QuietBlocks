@@ -67,7 +67,12 @@ namespace QuietBlocks.Game
 
         ScreenId screen = ScreenId.Start;
         int best;
+        // Рекорд до начала партии: «новый рекорд» считается от него, а не от best,
+        // который мог обновиться раньше, при сворачивании посреди партии
+        int bestBefore;
         bool record;
+        // Под заставкой лежит партия, восстановленная после закрытия игры
+        bool resumed;
         bool pointerWasHeld;
 
         int lastScreenW;
@@ -95,16 +100,26 @@ namespace QuietBlocks.Game
         internal int TestBest => best;
 
         internal static float TestLift => Lift;
+
+        internal bool TestResumed => resumed;
+
+        // Выход в тестах перехватывается, иначе Application.Quit в плеере закроет прогон
+        internal static System.Action TestQuitHook;
 #endif
 
         void Awake()
         {
             Application.targetFrameRate = 60;
-            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            // Головоломка пошаговая: экран гаснет по системному таймауту, касания его продлевают
+            Screen.sleepTimeout = SleepTimeout.SystemSetting;
 
             rng = new SystemRng();
             best = SaveStore.LoadBest();
-            state = GameRules.CreateState(rng);
+            bestBefore = best;
+
+            var saved = GameSnapshot.Decode(SaveStore.LoadGame());
+            resumed = saved != null;
+            state = resumed ? saved : GameRules.CreateState(rng);
 
             Build();
             Resize();
@@ -116,9 +131,74 @@ namespace QuietBlocks.Game
             Shapes.Dispose();
         }
 
+        // Android может выгрузить свёрнутую игру без предупреждения, поэтому партия
+        // и рекорд пишутся на диск при каждом уходе в фон
         void OnApplicationFocus(bool focused)
         {
-            if (!focused) Cancel();
+            if (focused) return;
+            Cancel();
+            SaveProgress();
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) SaveProgress();
+        }
+
+        void OnApplicationQuit()
+        {
+            SaveProgress();
+        }
+
+        bool InGame => screen == ScreenId.Play || screen == ScreenId.Ask || screen == ScreenId.Exit;
+
+        static bool CanQuit => Application.platform != RuntimePlatform.IPhonePlayer;
+
+        void SaveProgress()
+        {
+            if (state == null) return;
+            CommitBest();
+
+            if (state.Over) SaveStore.ClearGame();
+            // Свежий набор под заставкой ещё не партия, продолжать там нечего
+            else if (InGame || resumed) SaveStore.SaveGame(GameSnapshot.Encode(state));
+        }
+
+        void Quit()
+        {
+            Cancel();
+            SaveProgress();
+#if UNITY_INCLUDE_TESTS || UNITY_EDITOR
+            if (TestQuitHook != null)
+            {
+                TestQuitHook();
+                return;
+            }
+#endif
+            Application.Quit();
+        }
+
+        // Системная «Назад»: из партии спрашивает про выход, из диалога отменяет,
+        // с заставки и с экрана конца игры закрывает игру
+        void Back()
+        {
+            switch (screen)
+            {
+                case ScreenId.Play:
+                    if (!CanQuit) return;
+                    Cancel();
+                    screen = ScreenId.Exit;
+                    sfx.Pick();
+                    break;
+                case ScreenId.Ask:
+                case ScreenId.Exit:
+                    screen = ScreenId.Play;
+                    sfx.Pick();
+                    break;
+                default:
+                    if (CanQuit) Quit();
+                    break;
+            }
         }
 
         void Build()
@@ -197,6 +277,7 @@ namespace QuietBlocks.Game
 
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
 
+            if (PointerInput.BackPressed()) Back();
             HandlePointer();
 
             for (int i = returns.Count - 1; i >= 0; i--)
@@ -240,12 +321,29 @@ namespace QuietBlocks.Game
             if (screen == ScreenId.Start)
             {
                 if (Layout.Hit(layout.StartBtn, x, y)) StartGame();
+                else if (CanQuit && Layout.Hit(layout.StartExitBtn, x, y)) Quit();
                 return;
             }
 
             if (screen == ScreenId.Over)
             {
                 if (Layout.Hit(layout.OverBtn, x, y)) StartGame();
+                // Партия кончилась, терять нечего, поэтому без подтверждения
+                else if (CanQuit && Layout.Hit(layout.Exit, x, y, Layout.IconPad)) Quit();
+                return;
+            }
+
+            if (screen == ScreenId.Exit)
+            {
+                if (Layout.Hit(layout.AskYes, x, y))
+                {
+                    Quit();
+                }
+                else if (Layout.Hit(layout.AskNo, x, y) || !Layout.Hit(layout.AskPanel, x, y, 0f))
+                {
+                    screen = ScreenId.Play;
+                    sfx.Pick();
+                }
                 return;
             }
 
@@ -268,6 +366,13 @@ namespace QuietBlocks.Game
             if (Layout.Hit(layout.Restart, x, y, Layout.IconPad))
             {
                 screen = ScreenId.Ask;
+                sfx.Pick();
+                return;
+            }
+
+            if (CanQuit && Layout.Hit(layout.Exit, x, y, Layout.IconPad))
+            {
+                screen = ScreenId.Exit;
                 sfx.Pick();
                 return;
             }
@@ -363,6 +468,7 @@ namespace QuietBlocks.Game
             drag = null;
             returns.Clear();
             effects.Clear();
+            SaveStore.ClearGame();
         }
 
         // Рекорд фиксируется и при ручном перезапуске, иначе его можно потерять
@@ -379,6 +485,8 @@ namespace QuietBlocks.Game
         {
             if (screen != ScreenId.Start) Restart();
             record = false;
+            bestBefore = best;
+            resumed = false;
             screen = ScreenId.Play;
             sfx.Start();
         }
@@ -424,7 +532,9 @@ namespace QuietBlocks.Game
 
             if (!state.Over) return;
 
-            record = CommitBest();
+            CommitBest();
+            record = state.Score > bestBefore;
+            SaveStore.ClearGame();
             screen = ScreenId.Over;
             sfx.GameOver();
             // Место для межстраничной рекламы, сейчас заглушка ничего не делает
@@ -451,9 +561,9 @@ namespace QuietBlocks.Game
             trayView.Render(state.Tray, drag != null ? drag.Slot : -1);
             RenderReturns();
             hudView.Render(state.Score, state.Combo, best, sfx.Enabled,
-                screen == ScreenId.Play || screen == ScreenId.Ask);
+                InGame, CanQuit && (InGame || screen == ScreenId.Over));
             RenderDrag();
-            overlayView.Render(screen, state.Score, best, record);
+            overlayView.Render(screen, state.Score, best, record, resumed, CanQuit);
         }
 
         // Фигуры, плавно возвращающиеся в лоток

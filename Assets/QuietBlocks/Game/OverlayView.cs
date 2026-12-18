@@ -3,13 +3,15 @@ using UnityEngine.UI;
 
 namespace QuietBlocks.Game
 {
-    // start -> play -> over -> play, плюс ask поверх партии при перезапуске
+    // start -> play -> over -> play, плюс ask и exit поверх партии:
+    // подтверждение перезапуска и подтверждение выхода
     public enum ScreenId
     {
         Start,
         Play,
         Over,
         Ask,
+        Exit,
     }
 
     public sealed class OverlayView
@@ -21,6 +23,7 @@ namespace QuietBlocks.Game
         readonly Text startHintBottom;
         readonly Text startBest;
         readonly ButtonView startButton;
+        readonly ButtonView startExit;
 
         readonly RectTransform overRoot;
         readonly Image overVeil;
@@ -53,6 +56,7 @@ namespace QuietBlocks.Game
             startHintBottom.text = Strings.HintBottom;
             startBest = UiFactory.NewText("Best", startRoot, 34, true, Palette.Warn, TextAnchor.MiddleCenter);
             startButton = new ButtonView(startRoot, Strings.Play, false);
+            startExit = new ButtonView(startRoot, Strings.Exit, true);
 
             overRoot = UiFactory.NewLayer("Over", parent);
             overVeil = UiFactory.NewImage("Veil", overRoot, Palette.Veil);
@@ -90,6 +94,7 @@ namespace QuietBlocks.Game
             UiFactory.PlaceText(startHintBottom, cx, top + 104f, l.ViewW);
             UiFactory.PlaceText(startBest, cx, top + 182f, l.ViewW);
             startButton.ApplyLayout(l.StartBtn);
+            startExit.ApplyLayout(l.StartExitBtn);
 
             var op = l.OverPanel;
             UiFactory.SetBox(overPanel.rectTransform, op);
@@ -107,7 +112,9 @@ namespace QuietBlocks.Game
             askNo.ApplyLayout(l.AskNo);
         }
 
-        public void Render(ScreenId screen, int score, int best, bool record)
+        // resumed: под заставкой лежит сохранённая партия, кнопка её продолжает.
+        // canExit: платформа разрешает приложению закрыться самому (не iOS)
+        public void Render(ScreenId screen, int score, int best, bool record, bool resumed, bool canExit)
         {
             bool start = screen == ScreenId.Start;
             UiFactory.SetActive(startRoot, start);
@@ -115,6 +122,8 @@ namespace QuietBlocks.Game
             {
                 UiFactory.SetActive(startBest, best > 0);
                 if (best > 0) startBest.text = Strings.BestScore(best);
+                startButton.SetCaption(resumed ? Strings.Resume : Strings.Play);
+                startExit.SetActive(canExit);
             }
 
             bool over = screen == ScreenId.Over;
@@ -129,9 +138,22 @@ namespace QuietBlocks.Game
                 UiFactory.PlaceText(overNote, op.CenterX, op.Y + 304f, op.W);
             }
 
+            // Перезапуск и выход спрашивают одинаково, меняются только надписи
             bool ask = screen == ScreenId.Ask;
-            UiFactory.SetActive(askRoot, ask);
-            if (ask) askSubtitle.text = Strings.ScoreWillBeLost(score);
+            bool exit = screen == ScreenId.Exit;
+            UiFactory.SetActive(askRoot, ask || exit);
+            if (ask)
+            {
+                askTitle.text = Strings.RestartTitle;
+                askSubtitle.text = Strings.ScoreWillBeLost(score);
+                askYes.SetCaption(Strings.RestartYes);
+            }
+            else if (exit)
+            {
+                askTitle.text = Strings.ExitTitle;
+                askSubtitle.text = Strings.ExitSaved;
+                askYes.SetCaption(Strings.Exit);
+            }
         }
 
         static void Veil(Image veil, in Layout l)

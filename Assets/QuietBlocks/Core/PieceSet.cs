@@ -55,5 +55,11 @@ namespace QuietBlocks.Core
         }
 
         public static Piece ById(string id) => byId[id];
+
+        public static bool TryById(string id, out Piece piece)
+        {
+            piece = null;
+            return id != null && byId.TryGetValue(id, out piece);
+        }
     }
 }

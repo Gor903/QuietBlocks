@@ -47,6 +47,9 @@ namespace QuietBlocks.Game
         public const float MinTop = 28f;
         public const float Icon = 76f;
 
+        // Между кнопками заставки, «Играть» и «Выйти»: шире двух зон касания по 18
+        public const float StartGap = 40f;
+
         // Зазор между значками больше двух зон касания, иначе они перекрываются
         public const float IconGap = 20f;
 
@@ -59,11 +62,13 @@ namespace QuietBlocks.Game
         public Box Hud;
         public Box Sound;
         public Box Restart;
+        public Box Exit;
         public Box Board;
         public Box Tray;
         public Box[] Slots;
         public Box OverPanel;
         public Box StartBtn;
+        public Box StartExitBtn;
         public Box OverBtn;
         public Box AskPanel;
         public Box AskYes;
@@ -120,11 +125,13 @@ namespace QuietBlocks.Game
                 Hud = new Box(x, hudY, BoardPx, HudH),
                 Sound = new Box(x + BoardPx - Icon, hudY, Icon, Icon),
                 Restart = new Box(x + BoardPx - Icon * 2f - IconGap, hudY, Icon, Icon),
+                Exit = new Box(x + BoardPx - Icon * 3f - IconGap * 2f, hudY, Icon, Icon),
                 Board = new Box(x, boardY, BoardPx, BoardPx),
                 Tray = new Box(x, trayY, BoardPx, TrayH),
                 Slots = slots,
                 OverPanel = new Box(x, overY, BoardPx, overH),
                 StartBtn = new Box(btnX, Mathf.Round(viewH * 0.56f), btnW, BtnH),
+                StartExitBtn = new Box(btnX, Mathf.Round(viewH * 0.56f) + BtnH + StartGap, btnW, BtnH),
                 OverBtn = new Box(btnX, overY + overH - 152f, btnW, BtnH),
                 AskPanel = new Box(x, askY, BoardPx, askH),
                 AskYes = new Box(btnX, askY + 180f, btnW, BtnH),

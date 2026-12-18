@@ -7,6 +7,7 @@ namespace QuietBlocks.Game
     {
         internal const string KeyBest = "quietblocks.best";
         internal const string KeySound = "quietblocks.sound";
+        internal const string KeyGame = "quietblocks.game";
 
         static string Read(string key, string fallback)
         {
@@ -41,5 +42,12 @@ namespace QuietBlocks.Game
         public static bool LoadSound() => Read(KeySound, "1") != "0";
 
         public static bool SaveSound(bool on) => Write(KeySound, on ? "1" : "0");
+
+        // Незаконченная партия, строка из GameSnapshot. Пустая строка значит, что продолжать нечего
+        public static string LoadGame() => Read(KeyGame, "");
+
+        public static bool SaveGame(string snapshot) => Write(KeyGame, snapshot ?? "");
+
+        public static bool ClearGame() => Write(KeyGame, "");
     }
 }

@@ -25,6 +25,18 @@ namespace QuietBlocks.Game
             label.text = caption;
         }
 
+        public void SetCaption(string caption)
+        {
+            if (label.text != caption) label.text = caption;
+        }
+
+        public void SetActive(bool active)
+        {
+            UiFactory.SetActive(fill, active);
+            if (inner != null) UiFactory.SetActive(inner, active);
+            UiFactory.SetActive(label, active);
+        }
+
         public void ApplyLayout(Box box)
         {
             float radius = box.H * 0.5f;
