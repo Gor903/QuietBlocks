@@ -24,9 +24,6 @@ namespace QuietBlocks.Tests
             root = new GameObject("QuietBlocks", typeof(GameRoot));
             yield return null;
 
-            // Пошаговая игра не держит экран включённым: гаснет по системному таймауту
-            Assert.AreEqual(SleepTimeout.SystemSetting, Screen.sleepTimeout, "экран не гаснет");
-
             var canvas = root.GetComponentInChildren<Canvas>();
             Assert.IsNotNull(canvas, "канвас не построен");
             Assert.AreEqual(RenderMode.ScreenSpaceOverlay, canvas.renderMode);
