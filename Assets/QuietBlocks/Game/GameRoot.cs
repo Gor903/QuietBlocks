@@ -537,8 +537,6 @@ namespace QuietBlocks.Game
             SaveStore.ClearGame();
             screen = ScreenId.Over;
             sfx.GameOver();
-            // Место для межстраничной рекламы, сейчас заглушка ничего не делает
-            Ads.ShowInterstitial();
         }
 
         void Render()
