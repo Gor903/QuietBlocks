@@ -44,11 +44,6 @@ namespace QuietBlocks.Game
             root.localScale = new Vector3(scale, scale, 1f);
         }
 
-        public void SetRotation(float degrees)
-        {
-            root.localRotation = Quaternion.Euler(0f, 0f, degrees);
-        }
-
         public void Set(float x, float y, float size, Color color, float alpha = 1f)
         {
             root.sizeDelta = new Vector2(size, size);
