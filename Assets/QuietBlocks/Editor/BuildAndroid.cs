@@ -20,6 +20,13 @@ namespace QuietBlocks.EditorTools
         [MenuItem("Tools/Quiet Blocks/Собрать .aab", false, 40)]
         public static void Aab()
         {
+            // Android-часть редакторских скриптов компилируется только под этой платформой
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
+            {
+                Fail("сначала переключите платформу на Android");
+                return;
+            }
+
             ReleaseSetup.Apply();
 
             var problems = ReleaseSetup.Problems();

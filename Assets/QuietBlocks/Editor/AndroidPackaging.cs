@@ -1,3 +1,5 @@
+// Модуль Android есть не везде, например в образе CI для iOS
+#if UNITY_ANDROID
 using System.IO;
 using UnityEditor.Android;
 using UnityEngine;
@@ -54,3 +56,4 @@ namespace QuietBlocks.EditorTools
         }
     }
 }
+#endif

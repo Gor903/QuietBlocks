@@ -1,0 +1,129 @@
+name: ios testflight
+
+# A push to ios/** only checks that the app compiles, with no Apple secrets.
+# A manual run also signs it and uploads it to TestFlight.
+on:
+  push:
+    branches: ['ios/**']
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  UNITY_IMAGE: unityci/editor:ubuntu-6000.6.4f1-ios-4.0.0
+  APPLE_TEAM_ID: T2LK62D5N4
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    concurrency:
+      group: unity-licence
+      cancel-in-progress: false
+    steps:
+      - name: Check the App Store Connect secrets
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          APPSTORE_KEY_P8: ${{ secrets.APPSTORE_KEY_P8 }}
+        run: |
+          for v in APPSTORE_KEY_ID APPSTORE_ISSUER_ID APPSTORE_KEY_P8; do
+            [ -n "${!v}" ] || { echo "::error::secret $v is empty"; exit 1; }
+          done
+
+      - uses: actions/checkout@v7
+
+      - name: Free disk for the editor image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: actions/cache@v6
+        with:
+          path: Library
+          key: library-ios-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/**', 'Assets/**/*.meta') }}
+          restore-keys: library-ios-
+
+      - name: Export the Xcode project
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          QUIETBLOCKS_IOS_BUILD: ${{ github.run_number }}
+        run: |
+          docker run --rm --shm-size=2g -v "$PWD:/project" -w /project \
+            -e CI -e UNITY_LICENSE -e UNITY_SERIAL -e UNITY_EMAIL -e UNITY_PASSWORD \
+            -e QUIETBLOCKS_IOS_BUILD \
+            "$UNITY_IMAGE" tools/ci_unity.sh ios
+
+      # tar keeps the executable bits that upload-artifact drops
+      - name: Pack the Xcode project
+        run: tar -czf "$RUNNER_TEMP/xcode.tar.gz" -C .artifacts/builds/ios .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xcode-project
+          path: ${{ runner.temp }}/xcode.tar.gz
+          retention-days: 1
+
+  xcode:
+    needs: export
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: xcode-project
+
+      - name: Unpack
+        run: |
+          mkdir xcode && tar -xzf xcode.tar.gz -C xcode
+          find xcode -type f \( -name '*.sh' -o -name il2cpp -o -name bee_backend \) -exec chmod +x {} +
+
+      - name: Compile without signing
+        if: github.event_name != 'workflow_dispatch'
+        working-directory: xcode
+        run: |
+          xcodebuild build -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
+
+      - name: Archive
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: xcode
+        run: |
+          xcodebuild archive -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/QuietBlocks.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO
+
+      # Apple signs with a cloud-managed distribution certificate, so no certificate lives here
+      - name: Sign and upload to TestFlight
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          APPSTORE_KEY_P8: ${{ secrets.APPSTORE_KEY_P8 }}
+        run: |
+          key="$RUNNER_TEMP/AuthKey.p8"
+          (umask 077; printf '%s\n' "$APPSTORE_KEY_P8" > "$key")
+          options="$RUNNER_TEMP/ExportOptions.plist"
+          plutil -create xml1 "$options"
+          plutil -insert method -string app-store-connect "$options"
+          plutil -insert destination -string upload "$options"
+          plutil -insert signingStyle -string automatic "$options"
+          plutil -insert teamID -string "$APPLE_TEAM_ID" "$options"
+          plutil -insert manageAppVersionAndBuildNumber -bool false "$options"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/QuietBlocks.xcarchive" \
+            -exportOptionsPlist "$options" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates -authenticationKeyPath "$key" \
+            -authenticationKeyID "$APPSTORE_KEY_ID" -authenticationKeyIssuerID "$APPSTORE_ISSUER_ID"
+
+      - name: Drop the API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"

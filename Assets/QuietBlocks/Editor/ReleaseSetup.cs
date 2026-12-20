@@ -43,7 +43,9 @@ namespace QuietBlocks.EditorTools
 
             EditorUserBuildSettings.buildAppBundle = true;
             // Символы нужны, чтобы стеки падений в Play Console были читаемыми
+#if UNITY_ANDROID
             UnityEditor.Android.UserBuildSettings.DebugSymbols.level = Unity.Android.Types.DebugSymbolLevel.SymbolTable;
+#endif
             EditorUserBuildSettings.development = false;
             EditorUserBuildSettings.allowDebugging = false;
             EditorUserBuildSettings.connectProfiler = false;
@@ -72,11 +74,13 @@ namespace QuietBlocks.EditorTools
             var foreground = LoadIcon("icon_foreground");
             if (background == null || foreground == null) return;
 
+#if UNITY_ANDROID
             var kind = UnityEditor.Android.AndroidPlatformIconKind.Adaptive;
             var icons = PlayerSettings.GetPlatformIcons(android, kind);
             // Слои адаптивной иконки идут в порядке фон, передний план
             foreach (var icon in icons) icon.SetTextures(background, foreground);
             PlayerSettings.SetPlatformIcons(android, kind, icons);
+#endif
         }
 
         static Texture2D LoadIcon(string name)
@@ -167,11 +171,13 @@ namespace QuietBlocks.EditorTools
                 problems.Add("в списке сборки должна быть одна сцена " + ScenePath);
             }
 
+#if UNITY_ANDROID
             var adaptive = PlayerSettings.GetPlatformIcons(android, UnityEditor.Android.AndroidPlatformIconKind.Adaptive);
             if (adaptive.Length == 0 || adaptive[0].GetTextures()[0] == null)
             {
                 problems.Add("не задана иконка приложения");
             }
+#endif
 
             // Движок добавляет INTERNET сам, снимает его только свой манифест
             if (!System.IO.File.Exists(MainManifest))
