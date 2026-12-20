@@ -142,7 +142,11 @@ ios() {
   if ! unity build-ios -buildTarget iOS -executeMethod QuietBlocks.EditorTools.BuildIOS.Xcode \
       || [ ! -d "$project/Unity-iPhone.xcodeproj" ]; then
     fail "no Xcode project produced"
-    grep -E "error CS|Exception|BUILD|Build FAILED" "$LOG_DIR/build-ios.log" | tail -40
+    # Compile errors come early in the log and asset import lines bury them, so print them first
+    grep -E "error CS|Quiet Blocks|Error building|BuildFailedException|executeMethod|compiler errors|Aborting" \
+      "$LOG_DIR/build-ios.log" | awk '!seen[$0]++' | head -40
+    echo "  --- end of the Unity log ---"
+    grep -v "^Importing " "$LOG_DIR/build-ios.log" | tail -60
     return 1
   fi
   say "exported the Xcode project"
