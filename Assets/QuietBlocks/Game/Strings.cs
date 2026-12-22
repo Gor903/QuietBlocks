@@ -31,10 +31,6 @@ namespace QuietBlocks.Game
         public static string RestartYes => ru ? "Начать заново" : "Start over";
         public static string RestartNo => ru ? "Продолжить" : "Continue";
 
-        public static string Exit => ru ? "Выйти" : "Exit";
-        public static string ExitTitle => ru ? "Выйти из игры?" : "Leave the game?";
-        public static string ExitSaved => ru ? "партия сохранится" : "your game will be saved";
-
         public static string PerfectClear => ru ? "ПОЛЕ ЧИСТО" : "BOARD CLEAR";
 
         public static string BestScore(int best) => ru ? $"лучший счёт {best}" : $"best score {best}";

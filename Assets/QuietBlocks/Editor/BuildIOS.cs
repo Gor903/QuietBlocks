@@ -20,6 +20,16 @@ namespace QuietBlocks.EditorTools
             string number = Environment.GetEnvironmentVariable(EnvBuildNumber);
             if (!string.IsNullOrEmpty(number)) PlayerSettings.iOS.buildNumber = number;
 
+            ReleaseSetup.ApplyIos();
+
+            var problems = ReleaseSetup.ProblemsIos();
+            if (problems.Count > 0)
+            {
+                foreach (var p in problems) Debug.LogError($"Quiet Blocks: {p}");
+                Fail("проект не готов к сборке под iOS");
+                return;
+            }
+
             if (!ApplyIcon())
             {
                 Fail($"иконка {IconPath} не найдена");

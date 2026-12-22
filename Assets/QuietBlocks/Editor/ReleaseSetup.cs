@@ -61,6 +61,51 @@ namespace QuietBlocks.EditorTools
                       $"версия {PlayerSettings.bundleVersion} ({PlayerSettings.Android.bundleVersionCode})");
         }
 
+        // Настройки сборки под iOS. Команда Apple и подпись задаются в Xcode, здесь их нет
+        public static void ApplyIos()
+        {
+            var ios = NamedBuildTarget.iOS;
+
+            PlayerSettings.SetApplicationIdentifier(ios, ApplicationId);
+            PlayerSettings.productName = ProductName;
+            // iPad требует своих скриншотов и отдельной проверки, игра под него не рисовалась
+            PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneOnly;
+            PlayerSettings.SetManagedStrippingLevel(ios, ManagedStrippingLevel.Low);
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
+            PlayerSettings.SplashScreen.show = false;
+
+            EditorUserBuildSettings.development = false;
+            EditorUserBuildSettings.allowDebugging = false;
+            EditorUserBuildSettings.connectProfiler = false;
+
+            OnlyGameSceneInBuild();
+            AssetDatabase.SaveAssets();
+        }
+
+        internal static List<string> ProblemsIos()
+        {
+            var problems = new List<string>();
+            string id = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.iOS);
+
+            if (id != ApplicationId) problems.Add($"идентификатор приложения {id}");
+            if (PlayerSettings.productName != ProductName)
+            {
+                problems.Add($"ярлык приложения {PlayerSettings.productName}, нужен {ProductName}");
+            }
+            if (PlayerSettings.iOS.targetDevice != iOSTargetDevice.iPhoneOnly)
+            {
+                problems.Add($"целевое устройство {PlayerSettings.iOS.targetDevice}, нужен только iPhone");
+            }
+            if (PlayerSettings.defaultInterfaceOrientation != UIOrientation.Portrait)
+            {
+                problems.Add("ориентация не портретная");
+            }
+            if (EditorUserBuildSettings.development) problems.Add("включена отладочная сборка");
+            CheckScenes(problems);
+
+            return problems;
+        }
+
         // Шаблонные сцены Unity не должны попасть в магазин вместе с игрой
         static void OnlyGameSceneInBuild()
         {
@@ -81,6 +126,15 @@ namespace QuietBlocks.EditorTools
             foreach (var icon in icons) icon.SetTextures(background, foreground);
             PlayerSettings.SetPlatformIcons(android, kind, icons);
 #endif
+        }
+
+        static void CheckScenes(List<string> problems)
+        {
+            var scenes = EditorBuildSettings.scenes;
+            if (scenes.Length != 1 || scenes[0].path != ScenePath || !scenes[0].enabled)
+            {
+                problems.Add("в списке сборки должна быть одна сцена " + ScenePath);
+            }
         }
 
         static Texture2D LoadIcon(string name)
@@ -165,11 +219,7 @@ namespace QuietBlocks.EditorTools
             if (!EditorUserBuildSettings.buildAppBundle) problems.Add("сборка не в формате App Bundle");
             if (EditorUserBuildSettings.development) problems.Add("включена отладочная сборка");
 
-            var scenes = EditorBuildSettings.scenes;
-            if (scenes.Length != 1 || scenes[0].path != ScenePath || !scenes[0].enabled)
-            {
-                problems.Add("в списке сборки должна быть одна сцена " + ScenePath);
-            }
+            CheckScenes(problems);
 
 #if UNITY_ANDROID
             var adaptive = PlayerSettings.GetPlatformIcons(android, UnityEditor.Android.AndroidPlatformIconKind.Adaptive);

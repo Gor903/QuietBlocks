@@ -2,9 +2,8 @@ name: ios xcode project
 
 # Unity exports the Xcode project and a Mac runner checks that it compiles.
 # No Apple secrets here: signing, the device run and TestFlight happen in Xcode on your own Mac.
+# By hand only, like android.yml.
 on:
-  push:
-    branches: ['ios/**']
   workflow_dispatch:
 
 concurrency:

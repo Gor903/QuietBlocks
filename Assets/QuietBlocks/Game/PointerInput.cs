@@ -60,9 +60,11 @@ namespace QuietBlocks.Game
 #endif
         }
 
-        // Системная «Назад» на Android приходит в Unity как Escape
+        // Системная «Назад» на Android приходит в Unity как Escape. На iOS её нет, а Escape
+        // внешней клавиатуры не должен закрывать игру: правила App Store это запрещают
         public static bool BackPressed()
         {
+            if (Application.platform == RuntimePlatform.IPhonePlayer) return false;
 #if ENABLE_INPUT_SYSTEM
             var keyboard = Keyboard.current;
             return keyboard != null && keyboard.escapeKey.wasPressedThisFrame;

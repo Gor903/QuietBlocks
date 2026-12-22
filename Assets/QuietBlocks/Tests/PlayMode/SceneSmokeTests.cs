@@ -33,7 +33,7 @@ namespace QuietBlocks.Tests
             Assert.AreEqual(720f, frame.sizeDelta.x, "ширина кадра зафиксирована");
             Assert.Greater(frame.sizeDelta.y, 0f, "высота кадра не посчитана");
 
-            foreach (var layer in new[] { "Board", "Flash", "Particle", "Tray", "Return", "Hud", "Pop", "Drag", "Overlay" })
+            foreach (var layer in new[] { "Board", "Flash", "Particle", "Tray", "Return", "Hud", "Pop", "Drag", "Overlay", "Back" })
             {
                 Assert.IsNotNull(frame.Find(layer), $"нет слоя {layer}");
             }
@@ -66,6 +66,7 @@ namespace QuietBlocks.Tests
 
             Assert.IsNotNull(Shapes.Rounded);
             Assert.IsNotNull(Shapes.RestartArrow);
+            Assert.IsNotNull(Shapes.BackArrow);
             Assert.IsNotNull(Shapes.SpeakerBody);
             Assert.IsNotNull(Shapes.SpeakerWaves);
             Assert.IsNotNull(Shapes.SpeakerMute);
