@@ -3,6 +3,7 @@
 #
 #   tools/ci_unity.sh tests      EditMode then PlayMode, categories in CI_EXCLUDE left out
 #   tools/ci_unity.sh release    signed .aab through QuietBlocks.EditorTools.BuildAndroid.Aab
+#   tools/ci_unity.sh ios        Xcode project through QuietBlocks.EditorTools.BuildIOS.Xcode
 #
 # Every trap this script steps around cost a CI round on Hypnotic Rings; see unity/_shared/CI.md.
 set -uo pipefail
@@ -21,8 +22,8 @@ fail() { printf '  FAIL  %s\n' "$*" >&2; }
 
 job="${1:-}"
 case "$job" in
-  tests|release) ;;
-  *) echo "usage: $0 tests | release" >&2; exit 2 ;;
+  tests|release|ios) ;;
+  *) echo "usage: $0 tests | release | ios" >&2; exit 2 ;;
 esac
 
 command -v python3 >/dev/null 2>&1 || { apt-get update -qq >/dev/null && apt-get install -y -qq python3 >/dev/null; }
@@ -95,7 +96,7 @@ tests() {
   return "$status"
 }
 
-release() {
+strip_bridge() {
   # The live-editor bridge is a dev package and must not ship (same as EchoLocation)
   if grep -q '"com.unity.pipeline"' "$PROJECT_ROOT/Packages/manifest.json"; then
     python3 - "$PROJECT_ROOT/Packages/manifest.json" <<'PY'
@@ -112,6 +113,10 @@ PY
       && { fail "the live-editor bridge is still in the manifest"; return 1; }
     say "live-editor bridge (com.unity.pipeline) removed for this build"
   fi
+}
+
+release() {
+  strip_bridge || return 1
 
   local ks=/tmp/ci-signing/upload.keystore
   mkdir -p /tmp/ci-signing
@@ -119,7 +124,7 @@ PY
   export QUIETBLOCKS_KEYSTORE="$ks"
 
   # BuildAndroid.Aab names the bundle QuietBlocks-<version>-<code>.aab, -UNSIGNED when the key is missing
-  unity build-release -executeMethod QuietBlocks.EditorTools.BuildAndroid.Aab
+  unity build-release -buildTarget Android -executeMethod QuietBlocks.EditorTools.BuildAndroid.Aab
   local aab
   aab=$(ls "$QUIETBLOCKS_ARTIFACTS"/builds/QuietBlocks-*.aab 2>/dev/null | grep -v UNSIGNED | head -1)
   if [ -z "$aab" ]; then
@@ -128,6 +133,23 @@ PY
     return 1
   fi
   say "built $(basename "$aab"), $(stat -c %s "$aab") bytes"
+}
+
+ios() {
+  strip_bridge || return 1
+
+  local project="$QUIETBLOCKS_ARTIFACTS/builds/ios"
+  if ! unity build-ios -buildTarget iOS -executeMethod QuietBlocks.EditorTools.BuildIOS.Xcode \
+      || [ ! -d "$project/Unity-iPhone.xcodeproj" ]; then
+    fail "no Xcode project produced"
+    # Compile errors come early in the log and asset import lines bury them, so print them first
+    grep -E "error CS|Quiet Blocks|Error building|BuildFailedException|executeMethod|compiler errors|Aborting" \
+      "$LOG_DIR/build-ios.log" | awk '!seen[$0]++' | head -40
+    echo "  --- end of the Unity log ---"
+    grep -v "^Importing " "$LOG_DIR/build-ios.log" | tail -60
+    return 1
+  fi
+  say "exported the Xcode project"
 }
 
 "$job"

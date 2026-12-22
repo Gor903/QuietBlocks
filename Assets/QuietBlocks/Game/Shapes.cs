@@ -20,14 +20,14 @@ namespace QuietBlocks.Game
         static Sprite speakerBody;
         static Sprite speakerWaves;
         static Sprite speakerMute;
-        static Sprite power;
+        static Sprite backArrow;
 
         public static Sprite Rounded => rounded != null ? rounded : rounded = BuildRounded();
         public static Sprite RestartArrow => restartArrow != null ? restartArrow : restartArrow = BuildRestart();
         public static Sprite SpeakerBody => speakerBody != null ? speakerBody : speakerBody = BuildSpeakerBody();
         public static Sprite SpeakerWaves => speakerWaves != null ? speakerWaves : speakerWaves = BuildSpeakerWaves();
         public static Sprite SpeakerMute => speakerMute != null ? speakerMute : speakerMute = BuildSpeakerMute();
-        public static Sprite Power => power != null ? power : power = BuildPower();
+        public static Sprite BackArrow => backArrow != null ? backArrow : backArrow = BuildBackArrow();
 
         // Радиус в единицах кадра получается делением рамки спрайта на множитель
         public static void ApplyRounded(Image image, float radius)
@@ -51,7 +51,7 @@ namespace QuietBlocks.Game
             Release(ref speakerBody);
             Release(ref speakerWaves);
             Release(ref speakerMute);
-            Release(ref power);
+            Release(ref backArrow);
         }
 
         static void Release(ref Sprite sprite)
@@ -109,28 +109,20 @@ namespace QuietBlocks.Game
             });
         }
 
-        // Значок выхода: кольцо с разрывом сверху и черта в разрыве, как у кнопки питания
-        static Sprite BuildPower()
+        // Стрелка назад: черта и два уса, без подложки. Сдвинута к левому краю коробки,
+        // чтобы стоять вровень с полем
+        static Sprite BuildBackArrow()
         {
-            float c = IconBox * 0.5f;
-            var center = new Vector2(c, c + IconBox * 0.03f);
-            float rad = IconBox * 0.24f;
             float halfWidth = IconBox * 0.085f * 0.5f;
+            float mid = IconBox * 0.5f;
+            float wing = IconBox * 0.2f;
+            var tip = new Vector2(IconBox * 0.12f, mid);
+            var tail = new Vector2(IconBox * 0.66f, mid);
+            var up = new Vector2(tip.x + wing, mid - wing);
+            var down = new Vector2(tip.x + wing, mid + wing);
 
-            // Ось Y вниз, поэтому верх круга лежит на угле -PI/2
-            const float gap = 0.75f;
-            const float from = -Mathf.PI * 0.5f + gap;
-            const float to = Mathf.PI * 1.5f - gap;
-
-            var a = new Vector2(center.x, center.y - rad * 1.25f);
-            var b = new Vector2(center.x, center.y - rad * 0.2f);
-
-            return Rasterize("QuietBlocks.Power", p =>
-            {
-                float ring = SdArc(p, center, rad, from, to) - halfWidth;
-                float bar = SdSegment(p, a, b) - halfWidth;
-                return Mathf.Min(ring, bar);
-            });
+            return Rasterize("QuietBlocks.BackArrow", p =>
+                Mathf.Min(SdSegment(p, tip, tail), Mathf.Min(SdSegment(p, tip, up), SdSegment(p, tip, down))) - halfWidth);
         }
 
         static Sprite BuildSpeakerBody()

@@ -245,59 +245,97 @@ namespace QuietBlocks.Tests
         }
 
         [UnityTest]
-        public IEnumerator ExitIconAsksThenQuitsAndSaves()
+        public IEnumerator BackArrowGoesHomeAndKeepsTheGame()
         {
             yield return StartGame();
 
-            SetState(RowAlmostFull(), PieceSet.ById("single"), "h2", "v2", score: 7);
+            var board = RowAlmostFull();
+            SetState(board, PieceSet.ById("single"), "h2", "v2", score: 7);
             yield return null;
 
-            Assert.IsTrue(Layer("Hud").Find("ExitIcon").gameObject.activeSelf, "значка выхода нет в партии");
+            Assert.IsTrue(BackArrowShown(), "стрелки назад нет в партии");
 
-            yield return Tap(Center(game.TestLayout.Exit));
-            Assert.AreEqual(ScreenId.Exit, game.TestScreen, "выход не спросил подтверждения");
-            Assert.IsTrue(Layer("Overlay").Find("Ask").gameObject.activeSelf, "диалог выхода не показан");
-
-            yield return Tap(Center(game.TestLayout.AskNo));
-            Assert.AreEqual(ScreenId.Play, game.TestScreen, "«Продолжить» не вернуло в партию");
-            Assert.AreEqual(0, quits);
-
-            yield return Tap(Center(game.TestLayout.Exit));
-            yield return Tap(Center(game.TestLayout.AskYes));
-            Assert.AreEqual(1, quits, "игра не закрылась");
-            Assert.AreNotEqual("", SaveStore.LoadGame(), "партия не сохранилась перед выходом");
+            yield return Tap(Center(game.TestLayout.Back));
+            Assert.AreEqual(ScreenId.Start, game.TestScreen, "стрелка не вернула на заставку");
+            Assert.IsFalse(BackArrowShown(), "на заставке возвращаться некуда");
+            Assert.AreEqual(Strings.Resume, StartButtonCaption(), "на заставке не «Продолжить»");
+            Assert.AreNotEqual("", SaveStore.LoadGame(), "партия не сохранилась при возврате");
             Assert.AreEqual(7, SaveStore.LoadBest());
+            Assert.AreEqual(0, quits, "стрелка закрыла игру");
+
+            yield return Tap(Center(game.TestLayout.StartBtn));
+            Assert.AreEqual(ScreenId.Play, game.TestScreen);
+            Assert.AreEqual(7, game.TestState.Score, "«Продолжить» начало новую партию");
+            CollectionAssert.AreEqual(board, game.TestState.Board, "поле не сохранилось");
         }
 
+        // Рекорд побит до возврата на заставку: конец игры всё равно должен его отметить
         [UnityTest]
-        public IEnumerator StartScreenExitButtonQuits()
+        public IEnumerator RecordSurvivesGoingHomeAndBack()
         {
             yield return StartGame(ScreenId.Start);
+            yield return Tap(Center(game.TestLayout.StartBtn));
 
-            yield return Tap(Center(game.TestLayout.StartExitBtn));
-            Assert.AreEqual(1, quits, "кнопка «Выйти» на заставке не закрыла игру");
-            Assert.AreEqual(ScreenId.Start, game.TestScreen);
+            var single = PieceSet.ById("single");
+            SetState(DeadEndBoard(), single, "h2", "v2", score: 123);
+            yield return null;
+
+            yield return Tap(Center(game.TestLayout.Back));
+            yield return Tap(Center(game.TestLayout.StartBtn));
+
+            // Последний ход очков сверх уже записанного рекорда не добавляет
+            game.TestState.Score = 122;
+            yield return Press(TraySlot(0));
+            yield return MoveTo(DropPoint(single, 0, 0));
+            yield return Release();
+
+            Assert.AreEqual(ScreenId.Over, game.TestScreen);
+            var note = Layer("Overlay").Find("Over/Note").GetComponent<UnityEngine.UI.Text>().text;
+            Assert.AreEqual(Strings.NewRecord, note, "новый рекорд потерялся после возврата");
         }
 
-        // Системная «Назад» на Android приходит как Escape
         [UnityTest]
-        public IEnumerator BackKeyAsksToExitAndBackAgainCancels()
+        public IEnumerator BackArrowAfterGameOverGoesHomeToAFreshGame()
+        {
+            yield return StartGame();
+
+            SetState(RowAlmostFull(), PieceSet.ById("single"), "h2", "v2", score: 42);
+            game.TestState.Over = true;
+            game.TestScreen = ScreenId.Over;
+            yield return null;
+
+            Assert.IsTrue(BackArrowShown(), "стрелки назад нет в конце игры");
+
+            yield return Tap(Center(game.TestLayout.Back));
+            Assert.AreEqual(ScreenId.Start, game.TestScreen, "стрелка не вернула на заставку");
+            Assert.AreEqual(Strings.Play, StartButtonCaption(), "законченную партию предлагают продолжить");
+            Assert.AreEqual(0, game.TestState.Score);
+            Assert.AreEqual(0, CountFilled(game.TestState.Board), "под заставкой осталась законченная партия");
+            Assert.AreEqual("", SaveStore.LoadGame());
+        }
+
+        // Системная «Назад» на Android приходит как Escape и ведёт туда же, куда стрелка
+        [UnityTest]
+        public IEnumerator SystemBackFollowsTheArrowAndQuitsFromHome()
         {
             yield return StartGame();
 
             keyboard = InputSystem.AddDevice<Keyboard>();
             yield return null;
 
+            yield return Tap(Center(game.TestLayout.Restart));
+            Assert.AreEqual(ScreenId.Ask, game.TestScreen);
+            Assert.IsFalse(BackArrowShown(), "стрелка видна поверх диалога");
             yield return PressBack();
-            Assert.AreEqual(ScreenId.Exit, game.TestScreen, "«Назад» в партии не спросил про выход");
+            Assert.AreEqual(ScreenId.Play, game.TestScreen, "«Назад» не отменило перезапуск");
 
             yield return PressBack();
-            Assert.AreEqual(ScreenId.Play, game.TestScreen, "повторное «Назад» не отменило выход");
+            Assert.AreEqual(ScreenId.Start, game.TestScreen, "«Назад» в партии не вернуло на заставку");
             Assert.AreEqual(0, quits);
 
-            game.TestScreen = ScreenId.Over;
             yield return PressBack();
-            Assert.AreEqual(1, quits, "«Назад» после конца игры не закрыл игру");
+            Assert.AreEqual(1, quits, "«Назад» на заставке не закрыло игру");
+            Assert.AreNotEqual("", SaveStore.LoadGame(), "партия не сохранилась перед выходом");
         }
 
         [UnityTest]
@@ -415,6 +453,8 @@ namespace QuietBlocks.Tests
         }
 
         // --- вспомогательное ---
+
+        bool BackArrowShown() => Layer("Back").Find("BackArrow").gameObject.activeSelf;
 
         string StartButtonCaption()
         {

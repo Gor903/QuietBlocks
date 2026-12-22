@@ -53,6 +53,7 @@ namespace QuietBlocks.Game
         TrayView trayView;
         HudView hudView;
         OverlayView overlayView;
+        BackView backView;
         EffectsView effects;
         PieceView dragView;
 
@@ -150,9 +151,7 @@ namespace QuietBlocks.Game
             SaveProgress();
         }
 
-        bool InGame => screen == ScreenId.Play || screen == ScreenId.Ask || screen == ScreenId.Exit;
-
-        static bool CanQuit => Application.platform != RuntimePlatform.IPhonePlayer;
+        bool InGame => screen == ScreenId.Play || screen == ScreenId.Ask;
 
         void SaveProgress()
         {
@@ -178,27 +177,43 @@ namespace QuietBlocks.Game
             Application.Quit();
         }
 
-        // Системная «Назад»: из партии спрашивает про выход, из диалога отменяет,
-        // с заставки и с экрана конца игры закрывает игру
+        // Стрелка есть на каждом экране, кроме заставки. В диалоге её роль у кнопки «Продолжить»
+        bool HasBack => screen == ScreenId.Play || screen == ScreenId.Over;
+
+        // Один шаг назад для стрелки на экране и системной «Назад» на Android:
+        // из партии и с конца игры на заставку, из диалога в партию, с заставки из игры
         void Back()
         {
             switch (screen)
             {
                 case ScreenId.Play:
-                    if (!CanQuit) return;
                     Cancel();
-                    screen = ScreenId.Exit;
-                    sfx.Pick();
+                    resumed = true;
+                    GoHome();
+                    break;
+                case ScreenId.Over:
+                    // Под заставкой должна лежать свежая партия, а не законченная
+                    Restart();
+                    resumed = false;
+                    GoHome();
                     break;
                 case ScreenId.Ask:
-                case ScreenId.Exit:
                     screen = ScreenId.Play;
                     sfx.Pick();
                     break;
                 default:
-                    if (CanQuit) Quit();
+                    Quit();
                     break;
             }
+        }
+
+        void GoHome()
+        {
+            screen = ScreenId.Start;
+            SaveProgress();
+            sfx.Pick();
+            // Палец, который ещё лежит на экране, не должен нажать кнопку заставки
+            pointerWasHeld = true;
         }
 
         void Build()
@@ -233,12 +248,15 @@ namespace QuietBlocks.Game
             var popLayer = UiFactory.NewLayer("Pop", frame);
             var dragLayer = UiFactory.NewLayer("Drag", frame);
             var overlayLayer = UiFactory.NewLayer("Overlay", frame);
+            // Стрелка поверх экранов, иначе вуаль конца игры её гасит
+            var backLayer = UiFactory.NewLayer("Back", frame);
 
             boardView = new BoardView(boardLayer);
             effects = new EffectsView(flashLayer, particleLayer, popLayer);
             trayView = new TrayView(trayLayer);
             hudView = new HudView(hudLayer);
             overlayView = new OverlayView(overlayLayer);
+            backView = new BackView(backLayer);
             dragView = new PieceView(dragLayer);
 
             sfx = new GameAudio(gameObject);
@@ -262,6 +280,7 @@ namespace QuietBlocks.Game
             trayView.ApplyLayout(layout);
             hudView.ApplyLayout(layout);
             overlayView.ApplyLayout(layout);
+            backView.ApplyLayout(layout);
 
             lastScreenW = Screen.width;
             lastScreenH = Screen.height;
@@ -321,29 +340,18 @@ namespace QuietBlocks.Game
             if (screen == ScreenId.Start)
             {
                 if (Layout.Hit(layout.StartBtn, x, y)) StartGame();
-                else if (CanQuit && Layout.Hit(layout.StartExitBtn, x, y)) Quit();
+                return;
+            }
+
+            if (HasBack && Layout.Hit(layout.Back, x, y, Layout.BackPad))
+            {
+                Back();
                 return;
             }
 
             if (screen == ScreenId.Over)
             {
                 if (Layout.Hit(layout.OverBtn, x, y)) StartGame();
-                // Партия кончилась, терять нечего, поэтому без подтверждения
-                else if (CanQuit && Layout.Hit(layout.Exit, x, y, Layout.IconPad)) Quit();
-                return;
-            }
-
-            if (screen == ScreenId.Exit)
-            {
-                if (Layout.Hit(layout.AskYes, x, y))
-                {
-                    Quit();
-                }
-                else if (Layout.Hit(layout.AskNo, x, y) || !Layout.Hit(layout.AskPanel, x, y, 0f))
-                {
-                    screen = ScreenId.Play;
-                    sfx.Pick();
-                }
                 return;
             }
 
@@ -366,13 +374,6 @@ namespace QuietBlocks.Game
             if (Layout.Hit(layout.Restart, x, y, Layout.IconPad))
             {
                 screen = ScreenId.Ask;
-                sfx.Pick();
-                return;
-            }
-
-            if (CanQuit && Layout.Hit(layout.Exit, x, y, Layout.IconPad))
-            {
-                screen = ScreenId.Exit;
                 sfx.Pick();
                 return;
             }
@@ -485,7 +486,8 @@ namespace QuietBlocks.Game
         {
             if (screen != ScreenId.Start) Restart();
             record = false;
-            bestBefore = best;
+            // Продолженная партия могла уже обновить рекорд, поэтому порог остаётся прежним
+            if (!resumed) bestBefore = best;
             resumed = false;
             screen = ScreenId.Play;
             sfx.Start();
@@ -558,10 +560,10 @@ namespace QuietBlocks.Game
             effects.Render();
             trayView.Render(state.Tray, drag != null ? drag.Slot : -1);
             RenderReturns();
-            hudView.Render(state.Score, state.Combo, best, sfx.Enabled,
-                InGame, CanQuit && (InGame || screen == ScreenId.Over));
+            hudView.Render(state.Score, state.Combo, best, sfx.Enabled, InGame);
             RenderDrag();
-            overlayView.Render(screen, state.Score, best, record, resumed, CanQuit);
+            overlayView.Render(screen, state.Score, best, record, resumed);
+            backView.Render(HasBack);
         }
 
         // Фигуры, плавно возвращающиеся в лоток
